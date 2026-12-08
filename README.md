@@ -69,4 +69,10 @@ git clone https://github.com/huxingyi/dust3d.git
 
 Dust3D is licensed under the MIT License - see the [LICENSE](https://github.com/huxingyi/dust3d/blob/master/LICENSE) file for details.
 
-<!-- Sponsors begin --><!-- Sponsors end -->
+<!-- Sponsors begin -->
+## Sponsors  
+
+<a href="https://github.com/aytimothy" title="aytimothy (Timothy)" target=_blank><image src="https://avatars.githubusercontent.com/u/7418834?v=4" alt="@aytimothy" width="35" height="35" style="border-radius: 17px;" /></a>
+
+ _The list shown represent active sponsors on GitHub and a full list can be viewed at [SUPPORTERS](https://github.com/huxingyi/dust3d/blob/master/SUPPORTERS)._
+<!-- Sponsors end -->
