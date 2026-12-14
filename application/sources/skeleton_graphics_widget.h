@@ -350,15 +350,12 @@ private:
     SkeletonSelection m_selection;
     Document::Profile m_activeProfile = Document::Profile::Main;
     enum class LassoMode {
-        Replace,
         Undecided,
         Add,
         Remove
     };
-    LassoMode m_lassoMode = LassoMode::Replace;
+    LassoMode m_lassoMode = LassoMode::Undecided;
     SkeletonSelection m_selectionBeforeLasso;
-    Document::Profile m_profileBeforeLasso = Document::Profile::Main;
-    std::vector<QGraphicsItem*> m_lassoedItems;
     QGraphicsItem* m_replaceSelectionOnReleaseItem = nullptr;
     dust3d::Uuid m_ctrlToggledId;
     bool m_ctrlToggledIdWasSelected = false;

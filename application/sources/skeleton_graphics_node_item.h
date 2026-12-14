@@ -5,10 +5,12 @@
 #include <QGraphicsEllipseItem>
 
 enum class SkeletonGraphicsItemStyle {
-    Normal,
-    Hovered,
+    Unselected,
+    UnselectedHovered,
     Selected,
-    Focused
+    SelectedHovered,
+    Focused,
+    FocusedHovered
 };
 
 class SkeletonGraphicsNodeItem : public QGraphicsEllipseItem {
@@ -31,7 +33,7 @@ public:
 private:
     dust3d::Uuid m_uuid;
     Document::Profile m_profile = Document::Profile::Unknown;
-    SkeletonGraphicsItemStyle m_style = SkeletonGraphicsItemStyle::Normal;
+    SkeletonGraphicsItemStyle m_style = SkeletonGraphicsItemStyle::Unselected;
     QColor m_markColor;
     bool m_deactivated = false;
     bool m_rotated = false;

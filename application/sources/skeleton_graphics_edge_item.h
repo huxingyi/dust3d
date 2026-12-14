@@ -26,7 +26,7 @@ private:
     SkeletonGraphicsNodeItem* m_firstItem;
     SkeletonGraphicsNodeItem* m_secondItem;
     QPolygonF m_selectionPolygon;
-    SkeletonGraphicsItemStyle m_style = SkeletonGraphicsItemStyle::Normal;
+    SkeletonGraphicsItemStyle m_style = SkeletonGraphicsItemStyle::Unselected;
     Document::Profile m_profile = Document::Profile::Unknown;
     bool m_deactivated = false;
     bool m_rotated = false;

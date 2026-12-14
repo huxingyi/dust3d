@@ -31,8 +31,11 @@ public:
     static float fillAlpha;
     static float hoveredFillAlpha;
     static float selectedFillAlpha;
+    static float selectedHoveredFillAlpha;
     static float focusedFillAlpha;
-    static float hoveredBrightness;
+    static float focusedHoveredFillAlpha;
+    static float hoveredBorderAlpha;
+    static float focusedBorderWidth;
     static int toolIconFontSize;
     static int toolIconSize;
     static int miniIconFontSize;

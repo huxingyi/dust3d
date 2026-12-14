@@ -69,23 +69,46 @@ void SkeletonGraphicsEdgeItem::updateAppearance()
     }
 
     QColor penColor = color;
+    float penWidth = 1;
+    QColor fillColor = color;
     switch (m_style) {
-    case SkeletonGraphicsItemStyle::Normal:
+    case SkeletonGraphicsItemStyle::Unselected:
         penColor.setAlphaF(Theme::normalAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(0);
         break;
-    case SkeletonGraphicsItemStyle::Hovered:
-        penColor.setHsvF(color.hsvHueF(), color.hsvSaturationF(), color.valueF() * Theme::hoveredBrightness, Theme::checkedAlpha);
+    case SkeletonGraphicsItemStyle::UnselectedHovered:
+        penColor.setAlphaF(Theme::hoveredBorderAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::hoveredFillAlpha);
         break;
     case SkeletonGraphicsItemStyle::Selected:
         penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::selectedFillAlpha);
+        break;
+    case SkeletonGraphicsItemStyle::SelectedHovered:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::selectedHoveredFillAlpha);
         break;
     case SkeletonGraphicsItemStyle::Focused:
         penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = Theme::focusedBorderWidth;
+        fillColor.setAlphaF(Theme::focusedFillAlpha);
+        break;
+    case SkeletonGraphicsItemStyle::FocusedHovered:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = Theme::focusedBorderWidth;
+        fillColor.setAlphaF(Theme::focusedHoveredFillAlpha);
         break;
     }
+
     QPen pen(penColor);
-    pen.setWidth(0);
+    pen.setCosmetic(true);
+    pen.setWidthF(penWidth);
     setPen(pen);
+    setBrush(QBrush(fillColor, Qt::SolidPattern));
 }
 
 dust3d::Uuid SkeletonGraphicsEdgeItem::id()

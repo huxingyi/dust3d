@@ -2555,7 +2555,6 @@ void SkeletonGraphicsWidget::removeItem(QGraphicsItem* item)
         m_hoveredEdgeItem = nullptr;
     if (m_replaceSelectionOnReleaseItem == item)
         m_replaceSelectionOnReleaseItem = nullptr;
-    m_lassoedItems.erase(std::remove(m_lassoedItems.begin(), m_lassoedItems.end(), item), m_lassoedItems.end());
     m_selectionBeforeLasso.remove(readSkeletonItemId(item));
     if (m_selection.remove(readSkeletonItemId(item)))
         emit skeletonSelectionChanged();
@@ -2730,11 +2729,16 @@ bool SkeletonGraphicsWidget::isSkeletonItemHovered(const dust3d::Uuid& id) const
 
 SkeletonGraphicsItemStyle SkeletonGraphicsWidget::readSkeletonItemStyle(const dust3d::Uuid& id, Document::Profile profile) const
 {
-    if (m_selection.contains(id))
-        return profile == m_activeProfile ? SkeletonGraphicsItemStyle::Focused : SkeletonGraphicsItemStyle::Selected;
-    if (isSkeletonItemHovered(id))
-        return SkeletonGraphicsItemStyle::Hovered;
-    return SkeletonGraphicsItemStyle::Normal;
+    bool selected = m_selection.contains(id);
+    bool focused = selected && profile == m_activeProfile;
+    bool hovered = isSkeletonItemHovered(id);
+    if (focused)
+        return hovered ? SkeletonGraphicsItemStyle::FocusedHovered : SkeletonGraphicsItemStyle::Focused;
+    if (selected)
+        return hovered ? SkeletonGraphicsItemStyle::SelectedHovered : SkeletonGraphicsItemStyle::Selected;
+    if (hovered)
+        return SkeletonGraphicsItemStyle::UnselectedHovered;
+    return SkeletonGraphicsItemStyle::Unselected;
 }
 
 void SkeletonGraphicsWidget::refreshItemStyles()
@@ -2815,24 +2819,17 @@ void SkeletonGraphicsWidget::checkRangeSelection()
                 itemsInLasso.push_back(item);
         }
     }
-    std::set<QGraphicsItem*> itemsInLassoSet(itemsInLasso.begin(), itemsInLasso.end());
-    m_lassoedItems.erase(std::remove_if(m_lassoedItems.begin(), m_lassoedItems.end(), [&](QGraphicsItem* item) {
-        return itemsInLassoSet.count(item) == 0;
-    }),
-        m_lassoedItems.end());
-    std::set<QGraphicsItem*> alreadyLassoed(m_lassoedItems.begin(), m_lassoedItems.end());
-    // Items entering the lasso on the same mouse move are appended in Qt's drawing order, so which
-    // of them counts as the latest (and, for a Ctrl lasso, as the first) is effectively arbitrary.
-    for (QGraphicsItem* item : itemsInLasso) {
-        if (alreadyLassoed.count(item) == 0)
-            m_lassoedItems.push_back(item);
+
+    if (LassoMode::Undecided == m_lassoMode && !itemsInLasso.empty()) {
+        // Several items can enter the lasso on the same mouse move. Qt's drawing order then decides
+        // which one counts as first, which is effectively arbitrary.
+        QGraphicsItem* firstItem = itemsInLasso.front();
+        m_lassoMode = m_selectionBeforeLasso.contains(readSkeletonItemId(firstItem)) ? LassoMode::Remove : LassoMode::Add;
+        setActiveProfile(readSkeletonItemProfile(firstItem));
     }
 
-    if (LassoMode::Undecided == m_lassoMode && !m_lassoedItems.empty())
-        m_lassoMode = m_selectionBeforeLasso.contains(readSkeletonItemId(m_lassoedItems.front())) ? LassoMode::Remove : LassoMode::Add;
-
     SkeletonSelection selection = m_selectionBeforeLasso;
-    for (QGraphicsItem* item : m_lassoedItems) {
+    for (QGraphicsItem* item : itemsInLasso) {
         if (LassoMode::Remove == m_lassoMode)
             selection.remove(readSkeletonItemId(item));
         else
@@ -2840,7 +2837,6 @@ void SkeletonGraphicsWidget::checkRangeSelection()
     }
     bool selectionChanged = !(selection == m_selection);
     m_selection = selection;
-    setActiveProfile(m_lassoedItems.empty() ? m_profileBeforeLasso : readSkeletonItemProfile(m_lassoedItems.back()));
     if (selectionChanged)
         emit skeletonSelectionChanged();
 }
@@ -3197,10 +3193,8 @@ void SkeletonGraphicsWidget::togglePartSelection(QGraphicsItem* clickedItem)
 void SkeletonGraphicsWidget::startLasso(bool controlPressed)
 {
     m_rangeSelectionStarted = true;
-    m_lassoMode = controlPressed ? LassoMode::Undecided : LassoMode::Replace;
+    m_lassoMode = LassoMode::Undecided;
     m_selectionBeforeLasso = controlPressed ? m_selection : SkeletonSelection();
-    m_profileBeforeLasso = m_activeProfile;
-    m_lassoedItems.clear();
 }
 
 void SkeletonGraphicsWidget::endLasso()
@@ -3208,7 +3202,6 @@ void SkeletonGraphicsWidget::endLasso()
     m_selectionItem->hide();
     m_rangeSelectionStarted = false;
     m_selectionBeforeLasso.clear();
-    m_lassoedItems.clear();
 }
 
 void SkeletonGraphicsWidget::unselectAll()
@@ -3239,7 +3232,6 @@ void SkeletonGraphicsWidget::removeAllContent()
     edgeItemMap.clear();
     m_selection.clear();
     m_selectionBeforeLasso.clear();
-    m_lassoedItems.clear();
     m_replaceSelectionOnReleaseItem = nullptr;
     m_hoveredEdgeItem = nullptr;
     m_hoveredNodeItem = nullptr;

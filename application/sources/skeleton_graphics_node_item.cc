@@ -34,33 +34,51 @@ void SkeletonGraphicsNodeItem::updateAppearance()
     }
 
     QColor penColor = color;
+    float penWidth = 1;
     QColor fillColor = color;
     float markAlpha = 0;
     switch (m_style) {
-    case SkeletonGraphicsItemStyle::Normal:
+    case SkeletonGraphicsItemStyle::Unselected:
         penColor.setAlphaF(Theme::normalAlpha);
+        penWidth = 1;
         fillColor.setAlphaF(0);
         markAlpha = Theme::fillAlpha * 1.5;
         break;
-    case SkeletonGraphicsItemStyle::Hovered:
-        penColor.setHsvF(color.hsvHueF(), color.hsvSaturationF(), color.valueF() * Theme::hoveredBrightness, Theme::checkedAlpha);
-        fillColor.setHsvF(color.hsvHueF(), color.hsvSaturationF(), color.valueF() * Theme::hoveredBrightness, Theme::hoveredFillAlpha);
+    case SkeletonGraphicsItemStyle::UnselectedHovered:
+        penColor.setAlphaF(Theme::hoveredBorderAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::hoveredFillAlpha);
         markAlpha = Theme::fillAlpha * 4;
         break;
     case SkeletonGraphicsItemStyle::Selected:
         penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = 1;
         fillColor.setAlphaF(Theme::selectedFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    case SkeletonGraphicsItemStyle::SelectedHovered:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::selectedHoveredFillAlpha);
         markAlpha = Theme::fillAlpha * 4;
         break;
     case SkeletonGraphicsItemStyle::Focused:
         penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = Theme::focusedBorderWidth;
         fillColor.setAlphaF(Theme::focusedFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    case SkeletonGraphicsItemStyle::FocusedHovered:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = Theme::focusedBorderWidth;
+        fillColor.setAlphaF(Theme::focusedHoveredFillAlpha);
         markAlpha = Theme::fillAlpha * 4;
         break;
     }
 
     QPen pen(penColor);
-    pen.setWidth(0);
+    pen.setCosmetic(true);
+    pen.setWidthF(penWidth);
     setPen(pen);
 
     if (m_markColor == Qt::transparent) {
