@@ -18,6 +18,62 @@
 #include <cmath>
 #include <queue>
 
+bool SkeletonSelection::add(Kind kind, const dust3d::Uuid& id)
+{
+    return (Kind::Node == kind ? m_nodeIds : m_edgeIds).insert(id).second;
+}
+
+bool SkeletonSelection::remove(const dust3d::Uuid& id)
+{
+    return m_nodeIds.erase(id) > 0 || m_edgeIds.erase(id) > 0;
+}
+
+bool SkeletonSelection::contains(const dust3d::Uuid& id) const
+{
+    return m_nodeIds.count(id) > 0 || m_edgeIds.count(id) > 0;
+}
+
+void SkeletonSelection::clear()
+{
+    m_nodeIds.clear();
+    m_edgeIds.clear();
+}
+
+bool SkeletonSelection::empty() const
+{
+    return m_nodeIds.empty() && m_edgeIds.empty();
+}
+
+size_t SkeletonSelection::size() const
+{
+    return m_nodeIds.size() + m_edgeIds.size();
+}
+
+bool SkeletonSelection::hasNodes() const
+{
+    return !m_nodeIds.empty();
+}
+
+bool SkeletonSelection::hasEdges() const
+{
+    return !m_edgeIds.empty();
+}
+
+std::set<dust3d::Uuid> SkeletonSelection::nodeIds() const
+{
+    return m_nodeIds;
+}
+
+std::set<dust3d::Uuid> SkeletonSelection::edgeIds() const
+{
+    return m_edgeIds;
+}
+
+bool SkeletonSelection::operator==(const SkeletonSelection& other) const
+{
+    return m_nodeIds == other.m_nodeIds && m_edgeIds == other.m_edgeIds;
+}
+
 SkeletonGraphicsWidget::SkeletonGraphicsWidget(const Document* document)
     : m_document(document)
 {
@@ -75,6 +131,7 @@ SkeletonGraphicsWidget::SkeletonGraphicsWidget(const Document* document)
     setMouseTracking(true);
 
     setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(this, &SkeletonGraphicsWidget::skeletonSelectionChanged, this, &SkeletonGraphicsWidget::refreshItemStyles);
     connect(this, &SkeletonGraphicsWidget::customContextMenuRequested, this, &SkeletonGraphicsWidget::showContextMenu);
 
     setAcceptDrops(true);
@@ -186,16 +243,15 @@ void SkeletonGraphicsWidget::shortcutShowComponentProperty()
         return;
 
     std::set<dust3d::Uuid> partIds;
-    for (const auto& item : m_rangeSelectionSet) {
-        if (item->data(0) == "node") {
-            const auto* node = m_document->findNode(((SkeletonGraphicsNodeItem*)item)->id());
-            if (nullptr != node)
-                partIds.insert(node->partId);
-        } else if (item->data(0) == "edge") {
-            const auto* edge = m_document->findEdge(((SkeletonGraphicsEdgeItem*)item)->id());
-            if (nullptr != edge)
-                partIds.insert(edge->partId);
-        }
+    for (const auto& nodeId : m_selection.nodeIds()) {
+        const auto* node = m_document->findNode(nodeId);
+        if (nullptr != node)
+            partIds.insert(node->partId);
+    }
+    for (const auto& edgeId : m_selection.edgeIds()) {
+        const auto* edge = m_document->findEdge(edgeId);
+        if (nullptr != edge)
+            partIds.insert(edge->partId);
     }
     if (nullptr != m_hoveredNodeItem) {
         const auto* node = m_document->findNode(m_hoveredNodeItem->id());
@@ -222,6 +278,11 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
     if (Document::EditMode::Select != m_document->editMode) {
         return;
     }
+
+    if (nullptr != m_hoveredNodeItem)
+        setActiveProfile(m_hoveredNodeItem->profile());
+    else if (nullptr != m_hoveredEdgeItem)
+        setActiveProfile(m_hoveredEdgeItem->profile());
 
     m_contextMenu.reset(new QMenu(this));
 
@@ -316,17 +377,8 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
     }
 
     {
-        bool hasMainProfileNodes = false;
-        bool hasSideProfileNodes = false;
-        for (const auto& it : m_rangeSelectionSet) {
-            if (it->data(0) == "node") {
-                auto nodeItem = static_cast<SkeletonGraphicsNodeItem*>(it);
-                if (Document::Profile::Main == nodeItem->profile())
-                    hasMainProfileNodes = true;
-                else
-                    hasSideProfileNodes = true;
-            }
-        }
+        bool hasMainProfileNodes = hasNodeSelection() && Document::Profile::Main == m_activeProfile;
+        bool hasSideProfileNodes = hasNodeSelection() && Document::Profile::Side == m_activeProfile;
         if (hasSideProfileNodes && !hasMainProfileNodes) {
             QAction* rotateZAxisAction = new QAction(tr("Rotate 90D Around Z-Axis"), m_contextMenu.get());
             connect(rotateZAxisAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundZAxis90Degree);
@@ -419,7 +471,7 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
 
 bool SkeletonGraphicsWidget::hasSelection()
 {
-    return !m_rangeSelectionSet.empty();
+    return !m_selection.empty();
 }
 
 bool SkeletonGraphicsWidget::hasItems()
@@ -429,46 +481,28 @@ bool SkeletonGraphicsWidget::hasItems()
 
 bool SkeletonGraphicsWidget::hasMultipleSelection()
 {
-    return !m_rangeSelectionSet.empty() && !isSingleNodeSelected();
+    return hasSelection() && !isSingleNodeSelected();
 }
 
 bool SkeletonGraphicsWidget::hasEdgeSelection()
 {
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "edge")
-            return true;
-    }
-    return false;
+    return m_selection.hasEdges();
 }
 
 bool SkeletonGraphicsWidget::hasNodeSelection()
 {
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "node")
-            return true;
-    }
-    return false;
+    return m_selection.hasNodes();
 }
 
 std::set<dust3d::Uuid> SkeletonGraphicsWidget::getSelectedEdgeIds()
 {
-    std::set<dust3d::Uuid> edgeIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "edge") {
-            edgeIds.insert(((SkeletonGraphicsEdgeItem*)it)->id());
-        }
-    }
-    return edgeIds;
+    return m_selection.edgeIds();
 }
 
 bool SkeletonGraphicsWidget::hasTwoDisconnectedNodesSelection()
 {
-    std::vector<dust3d::Uuid> nodeIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "node") {
-            nodeIds.push_back(((SkeletonGraphicsNodeItem*)it)->id());
-        }
-    }
+    const std::set<dust3d::Uuid> selectedNodeIds = m_selection.nodeIds();
+    std::vector<dust3d::Uuid> nodeIds(selectedNodeIds.begin(), selectedNodeIds.end());
     if (nodeIds.size() != 2)
         return false;
     if (m_document->findEdgeByNodes(nodeIds[0], nodeIds[1]))
@@ -483,16 +517,11 @@ bool SkeletonGraphicsWidget::hasTwoDisconnectedNodesSelection()
 void SkeletonGraphicsWidget::fadeSelected()
 {
     std::set<dust3d::Uuid> partIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "node") {
-            SkeletonGraphicsNodeItem* nodeItem = (SkeletonGraphicsNodeItem*)it;
-            const Document::Node* node = m_document->findNode(nodeItem->id());
-            if (nullptr == node)
-                continue;
-            if (partIds.find(node->partId) != partIds.end())
-                continue;
-            partIds.insert(node->partId);
-        }
+    for (const auto& nodeId : m_selection.nodeIds()) {
+        const Document::Node* node = m_document->findNode(nodeId);
+        if (nullptr == node)
+            continue;
+        partIds.insert(node->partId);
     }
     if (partIds.empty())
         return;
@@ -509,22 +538,21 @@ void SkeletonGraphicsWidget::colorizeSelected()
     if (nullptr == m_backgroundImage)
         return;
     std::map<dust3d::Uuid, std::map<QString, size_t>> sumOfColor;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "node") {
-            SkeletonGraphicsNodeItem* nodeItem = (SkeletonGraphicsNodeItem*)it;
-            const Document::Node* node = m_document->findNode(nodeItem->id());
-            if (nullptr == node)
-                continue;
-            const auto& position = nodeItem->origin();
-            sumOfColor[node->partId][m_backgroundImage->pixelColor(position.x(), position.y()).name()]++;
-        } else if (it->data(0) == "edge") {
-            SkeletonGraphicsEdgeItem* edgeItem = (SkeletonGraphicsEdgeItem*)it;
-            const Document::Edge* edge = m_document->findEdge(edgeItem->id());
-            if (nullptr == edge)
-                continue;
-            const auto position = (edgeItem->firstItem()->origin() + edgeItem->secondItem()->origin()) / 2;
-            sumOfColor[edge->partId][m_backgroundImage->pixelColor(position.x(), position.y()).name()]++;
-        }
+    for (const auto& nodeId : m_selection.nodeIds()) {
+        SkeletonGraphicsNodeItem* nodeItem = findNodeItem(nodeId, m_activeProfile);
+        const Document::Node* node = m_document->findNode(nodeId);
+        if (nullptr == nodeItem || nullptr == node)
+            continue;
+        const auto& position = nodeItem->origin();
+        sumOfColor[node->partId][m_backgroundImage->pixelColor(position.x(), position.y()).name()]++;
+    }
+    for (const auto& edgeId : m_selection.edgeIds()) {
+        SkeletonGraphicsEdgeItem* edgeItem = findEdgeItem(edgeId, m_activeProfile);
+        const Document::Edge* edge = m_document->findEdge(edgeId);
+        if (nullptr == edgeItem || nullptr == edge)
+            continue;
+        const auto position = (edgeItem->firstItem()->origin() + edgeItem->secondItem()->origin()) / 2;
+        sumOfColor[edge->partId][m_backgroundImage->pixelColor(position.x(), position.y()).name()]++;
     }
     if (sumOfColor.empty())
         return;
@@ -548,11 +576,7 @@ void SkeletonGraphicsWidget::colorizeSelected()
 
 void SkeletonGraphicsWidget::breakSelected()
 {
-    std::set<dust3d::Uuid> edgeIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "edge")
-            edgeIds.insert(((SkeletonGraphicsEdgeItem*)it)->id());
-    }
+    std::set<dust3d::Uuid> edgeIds = m_selection.edgeIds();
     if (edgeIds.empty())
         return;
     emit batchChangeBegin();
@@ -565,11 +589,7 @@ void SkeletonGraphicsWidget::breakSelected()
 
 void SkeletonGraphicsWidget::reduceSelected()
 {
-    std::set<dust3d::Uuid> nodeIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "node")
-            nodeIds.insert(((SkeletonGraphicsNodeItem*)it)->id());
-    }
+    std::set<dust3d::Uuid> nodeIds = m_selection.nodeIds();
     if (nodeIds.empty())
         return;
     emit batchChangeBegin();
@@ -582,11 +602,7 @@ void SkeletonGraphicsWidget::reduceSelected()
 
 void SkeletonGraphicsWidget::reverseSelectedEdges()
 {
-    std::set<dust3d::Uuid> edgeIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "edge")
-            edgeIds.insert(((SkeletonGraphicsEdgeItem*)it)->id());
-    }
+    std::set<dust3d::Uuid> edgeIds = m_selection.edgeIds();
     if (edgeIds.empty())
         return;
     emit batchChangeBegin();
@@ -599,12 +615,8 @@ void SkeletonGraphicsWidget::reverseSelectedEdges()
 
 void SkeletonGraphicsWidget::connectSelected()
 {
-    std::vector<dust3d::Uuid> nodeIds;
-    for (const auto& it : m_rangeSelectionSet) {
-        if (it->data(0) == "node") {
-            nodeIds.push_back(((SkeletonGraphicsNodeItem*)it)->id());
-        }
-    }
+    const std::set<dust3d::Uuid> selectedNodeIds = m_selection.nodeIds();
+    std::vector<dust3d::Uuid> nodeIds(selectedNodeIds.begin(), selectedNodeIds.end());
     if (nodeIds.size() != 2)
         return;
     if (m_document->findEdgeByNodes(nodeIds[0], nodeIds[1]))
@@ -884,7 +896,7 @@ void SkeletonGraphicsWidget::editModeChanged()
     updateCursor();
     if (Document::EditMode::Add == m_document->editMode) {
         SkeletonGraphicsNodeItem* choosenNodeItem = nullptr;
-        if (!m_rangeSelectionSet.empty()) {
+        if (hasSelection()) {
             std::set<SkeletonGraphicsNodeItem*> nodeItems;
             readMergedSkeletonNodeSetFromRangeSelection(&nodeItems);
             if (nodeItems.size() == 1) {
@@ -1057,24 +1069,16 @@ bool SkeletonGraphicsWidget::mouseMove(QMouseEvent* event)
         }
         dust3d::Uuid hoveredPartId;
         if (newHoverNodeItem != m_hoveredNodeItem) {
-            if (nullptr != m_hoveredNodeItem) {
-                setItemHoveredOnAllProfiles(m_hoveredNodeItem, false);
-            }
             m_hoveredNodeItem = newHoverNodeItem;
-            if (nullptr != m_hoveredNodeItem) {
+            if (nullptr != m_hoveredNodeItem)
                 hoveredPartId = querySkeletonItemPartId(m_hoveredNodeItem);
-                setItemHoveredOnAllProfiles(m_hoveredNodeItem, true);
-            }
+            refreshItemStyles();
         }
         if (newHoverEdgeItem != m_hoveredEdgeItem) {
-            if (nullptr != m_hoveredEdgeItem) {
-                setItemHoveredOnAllProfiles(m_hoveredEdgeItem, false);
-            }
             m_hoveredEdgeItem = newHoverEdgeItem;
-            if (nullptr != m_hoveredEdgeItem) {
+            if (nullptr != m_hoveredEdgeItem)
                 hoveredPartId = querySkeletonItemPartId(m_hoveredEdgeItem);
-                setItemHoveredOnAllProfiles(m_hoveredEdgeItem, true);
-            }
+            refreshItemStyles();
         }
         if (m_hoveredNodeItem) {
             hoveredPartId = querySkeletonItemPartId(m_hoveredNodeItem);
@@ -1111,7 +1115,7 @@ bool SkeletonGraphicsWidget::mouseMove(QMouseEvent* event)
                 m_lastScenePos = mouseScenePos;
                 m_moveHappened = true;
                 return true;
-            } else if (!m_rangeSelectionSet.empty()) {
+            } else if (hasSelection()) {
                 QPointF mouseScenePos = mouseEventScenePos(event);
                 float byX = mouseScenePos.x() - m_lastScenePos.x();
                 float byY = mouseScenePos.y() - m_lastScenePos.y();
@@ -1157,7 +1161,7 @@ bool SkeletonGraphicsWidget::mouseMove(QMouseEvent* event)
 
 void SkeletonGraphicsWidget::rotateSelected(int degree)
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
 
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
@@ -1288,7 +1292,7 @@ void SkeletonGraphicsWidget::moveCheckedOrigin(float byX, float byY)
 
 void SkeletonGraphicsWidget::moveSelected(float byX, float byY)
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
 
     m_ikMoveEndEffectorId = dust3d::Uuid();
@@ -1316,7 +1320,7 @@ void SkeletonGraphicsWidget::moveSelected(float byX, float byY)
 
 void SkeletonGraphicsWidget::switchSelectedXZ()
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
 
     std::set<dust3d::Uuid> nodeIdSet;
@@ -1334,7 +1338,7 @@ void SkeletonGraphicsWidget::switchSelectedXZ()
 
 void SkeletonGraphicsWidget::zoomSelected(float delta)
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
 
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
@@ -1363,7 +1367,7 @@ void SkeletonGraphicsWidget::getOtherProfileNodeItems(const std::set<SkeletonGra
 
 void SkeletonGraphicsWidget::scaleSelected(float delta)
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
 
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
@@ -1418,7 +1422,7 @@ bool SkeletonGraphicsWidget::wheel(QWheelEvent* event)
             return true;
         }
     } else if (Document::EditMode::Select == m_document->editMode) {
-        if (!m_rangeSelectionSet.empty()) {
+        if (hasSelection()) {
             if (QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
                 scaleSelected(delta);
             } else {
@@ -1510,7 +1514,7 @@ void SkeletonGraphicsWidget::rotateCounterclockwise90Degree()
 
 void SkeletonGraphicsWidget::rotateSelectedAroundZAxis90Degree()
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
     readMergedSkeletonNodeSetFromRangeSelection(&nodeItems);
@@ -1554,7 +1558,7 @@ void SkeletonGraphicsWidget::rotateSelectedAroundZAxis90Degree()
 
 void SkeletonGraphicsWidget::rotateSelectedAroundZAxisMinus90Degree()
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
     readMergedSkeletonNodeSetFromRangeSelection(&nodeItems);
@@ -1598,7 +1602,7 @@ void SkeletonGraphicsWidget::rotateSelectedAroundZAxisMinus90Degree()
 
 void SkeletonGraphicsWidget::rotateSelectedAroundXAxis90Degree()
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
     readMergedSkeletonNodeSetFromRangeSelection(&nodeItems);
@@ -1642,7 +1646,7 @@ void SkeletonGraphicsWidget::rotateSelectedAroundXAxis90Degree()
 
 void SkeletonGraphicsWidget::rotateSelectedAroundXAxisMinus90Degree()
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
     std::set<SkeletonGraphicsNodeItem*> nodeItems;
     readMergedSkeletonNodeSetFromRangeSelection(&nodeItems);
@@ -1715,13 +1719,16 @@ bool SkeletonGraphicsWidget::mouseRelease(QMouseEvent* event)
         if (m_moveStarted) {
             m_moveStarted = false;
             m_lastRot = 0;
-            if (m_moveHappened)
+            if (m_moveHappened) {
                 emit groupOperationAdded();
+            } else if (nullptr != m_replaceSelectionOnReleaseItem) {
+                clearRangeSelection();
+                addItemToRangeSelection(m_replaceSelectionOnReleaseItem);
+            }
+            m_replaceSelectionOnReleaseItem = nullptr;
         }
-        if (m_rangeSelectionStarted) {
-            m_selectionItem->hide();
-            m_rangeSelectionStarted = false;
-        }
+        if (m_rangeSelectionStarted)
+            endLasso();
         return processed;
     }
     return false;
@@ -1805,33 +1812,29 @@ bool SkeletonGraphicsWidget::mousePress(QMouseEvent* event)
                     processed = true;
                 }
             } else {
-                if ((nullptr == m_hoveredNodeItem || m_rangeSelectionSet.find(m_hoveredNodeItem) == m_rangeSelectionSet.end()) && (nullptr == m_hoveredEdgeItem || m_rangeSelectionSet.find(m_hoveredEdgeItem) == m_rangeSelectionSet.end())) {
-                    if (!QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
+                QGraphicsItem* hoveredItem = m_hoveredNodeItem ? static_cast<QGraphicsItem*>(m_hoveredNodeItem) : static_cast<QGraphicsItem*>(m_hoveredEdgeItem);
+                bool controlPressed = QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier);
+                m_replaceSelectionOnReleaseItem = nullptr;
+                if (nullptr == hoveredItem) {
+                    if (!controlPressed)
                         clearRangeSelection();
+                } else if (controlPressed) {
+                    toggleItemSelection(hoveredItem);
+                    processed = true;
+                } else {
+                    Document::Profile hoveredProfile = readSkeletonItemProfile(hoveredItem);
+                    if (!isItemSelected(hoveredItem)) {
+                        clearRangeSelection();
+                        addItemToRangeSelection(hoveredItem);
+                    } else if (hoveredProfile == m_activeProfile) {
+                        m_replaceSelectionOnReleaseItem = hoveredItem;
                     }
-                    if (!QGuiApplication::queryKeyboardModifiers().testFlag(Qt::AltModifier)) {
-                        if (m_hoveredNodeItem) {
-                            addItemToRangeSelection(m_hoveredNodeItem);
-                        } else if (m_hoveredEdgeItem) {
-                            addItemToRangeSelection(m_hoveredEdgeItem);
-                        }
-                    }
-                }
-                if (QGuiApplication::queryKeyboardModifiers().testFlag(Qt::AltModifier)) {
-                    if (m_hoveredNodeItem) {
-                        removeItemFromRangeSelection(m_hoveredNodeItem);
-                    } else if (m_hoveredEdgeItem) {
-                        removeItemFromRangeSelection(m_hoveredEdgeItem);
-                    }
-                }
-                if (!m_rangeSelectionSet.empty()) {
-                    if (!QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
-                        if (!m_moveStarted) {
-                            m_moveStarted = true;
-                            m_lastScenePos = mouseEventScenePos(event);
-                            m_moveHappened = false;
-                            processed = true;
-                        }
+                    setActiveProfile(hoveredProfile);
+                    if (hasSelection() && !m_moveStarted) {
+                        m_moveStarted = true;
+                        m_lastScenePos = mouseEventScenePos(event);
+                        m_moveHappened = false;
+                        processed = true;
                     }
                 }
             }
@@ -1850,7 +1853,7 @@ bool SkeletonGraphicsWidget::mousePress(QMouseEvent* event)
             if (!m_rangeSelectionStarted) {
                 m_rangeSelectionStartPos = mouseEventScenePos(event);
                 m_selectionItem->reset(m_rangeSelectionStartPos);
-                m_rangeSelectionStarted = true;
+                startLasso(QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier));
             }
         }
     }
@@ -1888,9 +1891,16 @@ QPointF SkeletonGraphicsWidget::scenePosFromUnified(QPointF pos)
 
 bool SkeletonGraphicsWidget::mouseDoubleClick(QMouseEvent* event)
 {
-    if (m_hoveredNodeItem || m_hoveredEdgeItem) {
-        if (Document::EditMode::Select == m_document->editMode)
-            selectPartAll();
+    QGraphicsItem* hoveredItem = m_hoveredNodeItem ? static_cast<QGraphicsItem*>(m_hoveredNodeItem) : static_cast<QGraphicsItem*>(m_hoveredEdgeItem);
+    if (nullptr != hoveredItem) {
+        if (Document::EditMode::Select == m_document->editMode) {
+            if (QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
+                togglePartSelection(hoveredItem);
+            } else {
+                selectPartAll();
+                setActiveProfile(readSkeletonItemProfile(hoveredItem));
+            }
+        }
         return true;
     }
     if (QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
@@ -1934,7 +1944,7 @@ void SkeletonGraphicsWidget::timeToRemoveDeferredNodesAndEdges()
 
 void SkeletonGraphicsWidget::deleteSelected()
 {
-    if (m_rangeSelectionSet.empty())
+    if (!hasSelection())
         return;
 
     std::set<dust3d::Uuid> nodeIdSet;
@@ -2013,7 +2023,7 @@ void SkeletonGraphicsWidget::shortcutDelete()
         return;
 
     bool processed = false;
-    if (!m_rangeSelectionSet.empty()) {
+    if (hasSelection()) {
         deleteSelected();
         processed = true;
     }
@@ -2251,7 +2261,7 @@ void SkeletonGraphicsWidget::shortcutSwitchProfileOnSelected()
     if (!isVisible())
         return;
 
-    if ((Document::EditMode::Select == m_document->editMode) && hasSelection()) {
+    if (Document::EditMode::Select == m_document->editMode) {
         switchProfileOnRangeSelection();
     }
 }
@@ -2543,7 +2553,11 @@ void SkeletonGraphicsWidget::removeItem(QGraphicsItem* item)
         m_addFromNodeItem = nullptr;
     if (m_hoveredEdgeItem == item)
         m_hoveredEdgeItem = nullptr;
-    if (m_rangeSelectionSet.erase(item) > 0)
+    if (m_replaceSelectionOnReleaseItem == item)
+        m_replaceSelectionOnReleaseItem = nullptr;
+    m_lassoedItems.erase(std::remove(m_lassoedItems.begin(), m_lassoedItems.end(), item), m_lassoedItems.end());
+    m_selectionBeforeLasso.remove(readSkeletonItemId(item));
+    if (m_selection.remove(readSkeletonItemId(item)))
         emit skeletonSelectionChanged();
     scene()->removeItem(item);
 }
@@ -2653,37 +2667,86 @@ void SkeletonGraphicsWidget::partVisibleStateChanged(dust3d::Uuid partId)
     }
 }
 
-bool SkeletonGraphicsWidget::checkSkeletonItem(QGraphicsItem* item, bool checked)
+bool SkeletonGraphicsWidget::isSelectableItem(QGraphicsItem* item)
 {
-    if (checked) {
-        if (!item->isVisible())
-            return false;
-    }
-    if (item->data(0) == "node") {
-        if (!m_nodeSelectionEnabled && checked) {
-            return false;
-        }
-        SkeletonGraphicsNodeItem* nodeItem = (SkeletonGraphicsNodeItem*)item;
-        if (checked) {
-            if (!m_document->isNodeEditable(nodeItem->id())) {
-                return false;
-            }
-        }
-        if (checked != nodeItem->checked())
-            nodeItem->setChecked(checked);
-        return true;
-    } else if (item->data(0) == "edge") {
-        SkeletonGraphicsEdgeItem* edgeItem = (SkeletonGraphicsEdgeItem*)item;
-        if (checked) {
-            if (!m_document->isEdgeEditable(edgeItem->id())) {
-                return false;
-            }
-        }
-        if (checked != edgeItem->checked())
-            edgeItem->setChecked(checked);
-        return true;
-    }
+    if (!item->isVisible())
+        return false;
+    if (item->data(0) == "node")
+        return m_nodeSelectionEnabled && m_document->isNodeEditable(((SkeletonGraphicsNodeItem*)item)->id());
+    if (item->data(0) == "edge")
+        return m_document->isEdgeEditable(((SkeletonGraphicsEdgeItem*)item)->id());
     return false;
+}
+
+SkeletonGraphicsNodeItem* SkeletonGraphicsWidget::findNodeItem(const dust3d::Uuid& nodeId, Document::Profile profile)
+{
+    auto findResult = nodeItemMap.find(nodeId);
+    if (findResult == nodeItemMap.end())
+        return nullptr;
+    return Document::Profile::Main == profile ? findResult->second.first : findResult->second.second;
+}
+
+SkeletonGraphicsEdgeItem* SkeletonGraphicsWidget::findEdgeItem(const dust3d::Uuid& edgeId, Document::Profile profile)
+{
+    auto findResult = edgeItemMap.find(edgeId);
+    if (findResult == edgeItemMap.end())
+        return nullptr;
+    return Document::Profile::Main == profile ? findResult->second.first : findResult->second.second;
+}
+
+void SkeletonGraphicsWidget::setActiveProfile(Document::Profile profile)
+{
+    if (profile == m_activeProfile)
+        return;
+    m_activeProfile = profile;
+    refreshItemStyles();
+}
+
+dust3d::Uuid SkeletonGraphicsWidget::readSkeletonItemId(QGraphicsItem* item)
+{
+    if (item->data(0) == "node")
+        return ((SkeletonGraphicsNodeItem*)item)->id();
+    if (item->data(0) == "edge")
+        return ((SkeletonGraphicsEdgeItem*)item)->id();
+    return dust3d::Uuid();
+}
+
+SkeletonSelection::Kind SkeletonGraphicsWidget::readSkeletonItemKind(QGraphicsItem* item)
+{
+    return item->data(0) == "node" ? SkeletonSelection::Kind::Node : SkeletonSelection::Kind::Edge;
+}
+
+bool SkeletonGraphicsWidget::isItemSelected(QGraphicsItem* item)
+{
+    return m_selection.contains(readSkeletonItemId(item));
+}
+
+bool SkeletonGraphicsWidget::isSkeletonItemHovered(const dust3d::Uuid& id) const
+{
+    return (nullptr != m_hoveredNodeItem && m_hoveredNodeItem->id() == id)
+        || (nullptr != m_hoveredEdgeItem && m_hoveredEdgeItem->id() == id)
+        || m_highlightedEdgeIds.count(id) > 0;
+}
+
+SkeletonGraphicsItemStyle SkeletonGraphicsWidget::readSkeletonItemStyle(const dust3d::Uuid& id, Document::Profile profile) const
+{
+    if (m_selection.contains(id))
+        return profile == m_activeProfile ? SkeletonGraphicsItemStyle::Focused : SkeletonGraphicsItemStyle::Selected;
+    if (isSkeletonItemHovered(id))
+        return SkeletonGraphicsItemStyle::Hovered;
+    return SkeletonGraphicsItemStyle::Normal;
+}
+
+void SkeletonGraphicsWidget::refreshItemStyles()
+{
+    for (const auto& it : nodeItemMap) {
+        it.second.first->setStyle(readSkeletonItemStyle(it.first, Document::Profile::Main));
+        it.second.second->setStyle(readSkeletonItemStyle(it.first, Document::Profile::Side));
+    }
+    for (const auto& it : edgeItemMap) {
+        it.second.first->setStyle(readSkeletonItemStyle(it.first, Document::Profile::Main));
+        it.second.second->setStyle(readSkeletonItemStyle(it.first, Document::Profile::Side));
+    }
 }
 
 void SkeletonGraphicsWidget::setNodeSelectionEnabled(bool enabled)
@@ -2695,13 +2758,11 @@ void SkeletonGraphicsWidget::setNodeSelectionEnabled(bool enabled)
 
     if (!m_nodeSelectionEnabled) {
         // Deselect any currently selected nodes
-        std::vector<QGraphicsItem*> nodeItems;
-        for (auto item : m_rangeSelectionSet) {
-            if (item->data(0) == "node")
-                nodeItems.push_back(item);
-        }
-        for (auto item : nodeItems) {
-            removeItemFromRangeSelection(item);
+        if (m_selection.hasNodes()) {
+            for (const auto& nodeId : m_selection.nodeIds()) {
+                m_selection.remove(nodeId);
+            }
+            emit skeletonSelectionChanged();
         }
     }
 }
@@ -2747,127 +2808,75 @@ Document::Profile SkeletonGraphicsWidget::readSkeletonItemProfile(QGraphicsItem*
 
 void SkeletonGraphicsWidget::checkRangeSelection()
 {
-    std::set<QGraphicsItem*> newSet;
-    std::set<QGraphicsItem*> deleteSet;
-    std::set<QGraphicsItem*> forceDeleteSet;
-    Document::Profile choosenProfile = Document::Profile::Unknown;
-    if (!m_rangeSelectionSet.empty()) {
-        auto it = m_rangeSelectionSet.begin();
-        choosenProfile = readSkeletonItemProfile(*it);
-    }
+    std::vector<QGraphicsItem*> itemsInLasso;
     if (m_selectionItem->isVisible()) {
-        QList<QGraphicsItem*> items = scene()->items(m_selectionItem->selectionShape(), Qt::IntersectsItemShape);
-        for (auto it = items.begin(); it != items.end(); it++) {
-            QGraphicsItem* item = *it;
-            if (QGuiApplication::queryKeyboardModifiers().testFlag(Qt::AltModifier)) {
-                checkSkeletonItem(item, false);
-                forceDeleteSet.insert(item);
-            } else {
-                if (Document::Profile::Unknown == choosenProfile) {
-                    if (checkSkeletonItem(item, true)) {
-                        choosenProfile = readSkeletonItemProfile(item);
-                        newSet.insert(item);
-                    }
-                } else if (choosenProfile == readSkeletonItemProfile(item)) {
-                    if (checkSkeletonItem(item, true))
-                        newSet.insert(item);
-                }
-            }
+        for (QGraphicsItem* item : scene()->items(m_selectionItem->selectionShape(), Qt::IntersectsItemShape)) {
+            if (isSelectableItem(item))
+                itemsInLasso.push_back(item);
         }
     }
-    if (!QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
-        for (const auto& item : m_rangeSelectionSet) {
-            if (newSet.find(item) == newSet.end()) {
-                checkSkeletonItem(item, false);
-                deleteSet.insert(item);
-            }
-        }
+    std::set<QGraphicsItem*> itemsInLassoSet(itemsInLasso.begin(), itemsInLasso.end());
+    m_lassoedItems.erase(std::remove_if(m_lassoedItems.begin(), m_lassoedItems.end(), [&](QGraphicsItem* item) {
+        return itemsInLassoSet.count(item) == 0;
+    }),
+        m_lassoedItems.end());
+    std::set<QGraphicsItem*> alreadyLassoed(m_lassoedItems.begin(), m_lassoedItems.end());
+    // Items entering the lasso on the same mouse move are appended in Qt's drawing order, so which
+    // of them counts as the latest (and, for a Ctrl lasso, as the first) is effectively arbitrary.
+    for (QGraphicsItem* item : itemsInLasso) {
+        if (alreadyLassoed.count(item) == 0)
+            m_lassoedItems.push_back(item);
     }
-    bool selectionChanged = false;
-    for (const auto& item : newSet) {
-        if (m_rangeSelectionSet.insert(item).second)
-            selectionChanged = true;
+
+    if (LassoMode::Undecided == m_lassoMode && !m_lassoedItems.empty())
+        m_lassoMode = m_selectionBeforeLasso.contains(readSkeletonItemId(m_lassoedItems.front())) ? LassoMode::Remove : LassoMode::Add;
+
+    SkeletonSelection selection = m_selectionBeforeLasso;
+    for (QGraphicsItem* item : m_lassoedItems) {
+        if (LassoMode::Remove == m_lassoMode)
+            selection.remove(readSkeletonItemId(item));
+        else
+            selection.add(readSkeletonItemKind(item), readSkeletonItemId(item));
     }
-    for (const auto& item : deleteSet) {
-        if (m_rangeSelectionSet.erase(item) > 0)
-            selectionChanged = true;
-    }
-    for (const auto& item : forceDeleteSet) {
-        if (m_rangeSelectionSet.erase(item) > 0)
-            selectionChanged = true;
-    }
+    bool selectionChanged = !(selection == m_selection);
+    m_selection = selection;
+    setActiveProfile(m_lassoedItems.empty() ? m_profileBeforeLasso : readSkeletonItemProfile(m_lassoedItems.back()));
     if (selectionChanged)
         emit skeletonSelectionChanged();
 }
 
 void SkeletonGraphicsWidget::clearRangeSelection()
 {
-    for (const auto& item : m_rangeSelectionSet) {
-        checkSkeletonItem(item, false);
-    }
-    if (!m_rangeSelectionSet.empty()) {
-        m_rangeSelectionSet.clear();
-        emit skeletonSelectionChanged();
-    }
+    if (m_selection.empty())
+        return;
+    m_selection.clear();
+    emit skeletonSelectionChanged();
 }
 
 void SkeletonGraphicsWidget::readMergedSkeletonNodeSetFromRangeSelection(std::set<SkeletonGraphicsNodeItem*>* nodeItemSet)
 {
-    for (const auto& it : m_rangeSelectionSet) {
-        QGraphicsItem* item = it;
-        if (item->data(0) == "node") {
-            nodeItemSet->insert((SkeletonGraphicsNodeItem*)item);
-        } else if (item->data(0) == "edge") {
-            SkeletonGraphicsEdgeItem* edgeItem = (SkeletonGraphicsEdgeItem*)item;
-            if (edgeItem->firstItem() && edgeItem->secondItem()) {
-                nodeItemSet->insert(edgeItem->firstItem());
-                nodeItemSet->insert(edgeItem->secondItem());
-            }
+    Document::Profile profile = m_activeProfile;
+    for (const auto& nodeId : m_selection.nodeIds()) {
+        SkeletonGraphicsNodeItem* nodeItem = findNodeItem(nodeId, profile);
+        if (nullptr != nodeItem)
+            nodeItemSet->insert(nodeItem);
+    }
+    for (const auto& edgeId : m_selection.edgeIds()) {
+        SkeletonGraphicsEdgeItem* edgeItem = findEdgeItem(edgeId, profile);
+        if (nullptr != edgeItem && edgeItem->firstItem() && edgeItem->secondItem()) {
+            nodeItemSet->insert(edgeItem->firstItem());
+            nodeItemSet->insert(edgeItem->secondItem());
         }
     }
 }
 
 void SkeletonGraphicsWidget::readSkeletonNodeAndEdgeIdSetFromRangeSelection(std::set<dust3d::Uuid>* nodeIdSet, std::set<dust3d::Uuid>* edgeIdSet)
 {
-    for (const auto& it : m_rangeSelectionSet) {
-        QGraphicsItem* item = it;
-        if (item->data(0) == "node") {
-            nodeIdSet->insert(((SkeletonGraphicsNodeItem*)item)->id());
-        } else if (item->data(0) == "edge") {
-            if (nullptr != edgeIdSet)
-                edgeIdSet->insert(((SkeletonGraphicsEdgeItem*)item)->id());
-        }
-    }
+    *nodeIdSet = m_selection.nodeIds();
+    if (nullptr != edgeIdSet)
+        *edgeIdSet = m_selection.edgeIds();
 }
 
-bool SkeletonGraphicsWidget::readSkeletonNodeAndAnyEdgeOfNodeFromRangeSelection(SkeletonGraphicsNodeItem** nodeItem, SkeletonGraphicsEdgeItem** edgeItem)
-{
-    SkeletonGraphicsNodeItem* choosenNodeItem = nullptr;
-    SkeletonGraphicsEdgeItem* choosenEdgeItem = nullptr;
-    for (const auto& it : m_rangeSelectionSet) {
-        QGraphicsItem* item = it;
-        if (item->data(0) == "node") {
-            choosenNodeItem = (SkeletonGraphicsNodeItem*)item;
-        } else if (item->data(0) == "edge") {
-            choosenEdgeItem = (SkeletonGraphicsEdgeItem*)item;
-        }
-        if (choosenNodeItem && choosenEdgeItem)
-            break;
-    }
-    if (!choosenNodeItem || !choosenEdgeItem)
-        return false;
-    if (choosenNodeItem->profile() != choosenEdgeItem->profile())
-        return false;
-    if (choosenNodeItem != choosenEdgeItem->firstItem() && choosenNodeItem != choosenEdgeItem->secondItem())
-        return false;
-    if (nodeItem)
-        *nodeItem = choosenNodeItem;
-    if (edgeItem)
-        *edgeItem = choosenEdgeItem;
-    if (m_rangeSelectionSet.size() != 2)
-        return false;
-    return true;
-}
 
 void SkeletonGraphicsWidget::selectPartAllById(dust3d::Uuid partId)
 {
@@ -2928,27 +2937,14 @@ void SkeletonGraphicsWidget::addSelectEdgeOnSideProfile(dust3d::Uuid edgeId)
 
 void SkeletonGraphicsWidget::highlightEdges(const std::set<dust3d::Uuid>& edgeIds)
 {
-    clearEdgeHighlights();
-    for (const auto& edgeId : edgeIds) {
-        const auto& findResult = edgeItemMap.find(edgeId);
-        if (findResult == edgeItemMap.end())
-            continue;
-        if (findResult->second.first) {
-            findResult->second.first->setHovered(true);
-            m_highlightedEdgeItems.push_back(findResult->second.first);
-        }
-        if (findResult->second.second) {
-            findResult->second.second->setHovered(true);
-            m_highlightedEdgeItems.push_back(findResult->second.second);
-        }
-    }
+    m_highlightedEdgeIds = edgeIds;
+    refreshItemStyles();
 }
 
 void SkeletonGraphicsWidget::clearEdgeHighlights()
 {
-    for (auto* item : m_highlightedEdgeItems)
-        item->setHovered(false);
-    m_highlightedEdgeItems.clear();
+    m_highlightedEdgeIds.clear();
+    refreshItemStyles();
 }
 
 void SkeletonGraphicsWidget::addPartToSelection(dust3d::Uuid partId)
@@ -3144,31 +3140,80 @@ void SkeletonGraphicsWidget::selectAll()
 
 void SkeletonGraphicsWidget::addItemToRangeSelection(QGraphicsItem* item)
 {
-    if (!item->isVisible())
+    if (!isSelectableItem(item))
         return;
-    if (checkSkeletonItem(item, true)) {
-        bool inserted = m_rangeSelectionSet.insert(item).second;
-        if (inserted)
-            emit skeletonSelectionChanged();
-    }
+    if (m_selection.add(readSkeletonItemKind(item), readSkeletonItemId(item)))
+        emit skeletonSelectionChanged();
 }
 
 void SkeletonGraphicsWidget::removeItemFromRangeSelection(QGraphicsItem* item)
 {
-    checkSkeletonItem(item, false);
-    if (m_rangeSelectionSet.erase(item) > 0)
+    if (m_selection.remove(readSkeletonItemId(item)))
         emit skeletonSelectionChanged();
+}
+
+void SkeletonGraphicsWidget::toggleItemSelection(QGraphicsItem* item)
+{
+    m_ctrlToggledId = readSkeletonItemId(item);
+    m_ctrlToggledIdWasSelected = isItemSelected(item);
+    if (m_ctrlToggledIdWasSelected)
+        removeItemFromRangeSelection(item);
+    else
+        addItemToRangeSelection(item);
+    setActiveProfile(readSkeletonItemProfile(item));
+}
+
+void SkeletonGraphicsWidget::togglePartSelection(QGraphicsItem* clickedItem)
+{
+    dust3d::Uuid partId = querySkeletonItemPartId(clickedItem);
+    Document::Profile profile = readSkeletonItemProfile(clickedItem);
+    std::vector<QGraphicsItem*> partItems;
+    for (const auto& it : nodeItemMap) {
+        SkeletonGraphicsNodeItem* item = Document::Profile::Main == profile ? it.second.first : it.second.second;
+        const Document::Node* node = m_document->findNode(item->id());
+        if (nullptr != node && node->partId == partId && isSelectableItem(item))
+            partItems.push_back(item);
+    }
+    for (const auto& it : edgeItemMap) {
+        SkeletonGraphicsEdgeItem* item = Document::Profile::Main == profile ? it.second.first : it.second.second;
+        const Document::Edge* edge = m_document->findEdge(item->id());
+        if (nullptr != edge && edge->partId == partId && isSelectableItem(item))
+            partItems.push_back(item);
+    }
+    auto wasSelectedBeforeClick = [&](QGraphicsItem* item) {
+        dust3d::Uuid id = readSkeletonItemId(item);
+        return id == m_ctrlToggledId ? m_ctrlToggledIdWasSelected : m_selection.contains(id);
+    };
+    bool wholePartWasSelected = std::all_of(partItems.begin(), partItems.end(), wasSelectedBeforeClick);
+    for (QGraphicsItem* item : partItems) {
+        if (wholePartWasSelected)
+            removeItemFromRangeSelection(item);
+        else
+            addItemToRangeSelection(item);
+    }
+    setActiveProfile(profile);
+}
+
+void SkeletonGraphicsWidget::startLasso(bool controlPressed)
+{
+    m_rangeSelectionStarted = true;
+    m_lassoMode = controlPressed ? LassoMode::Undecided : LassoMode::Replace;
+    m_selectionBeforeLasso = controlPressed ? m_selection : SkeletonSelection();
+    m_profileBeforeLasso = m_activeProfile;
+    m_lassoedItems.clear();
+}
+
+void SkeletonGraphicsWidget::endLasso()
+{
+    m_selectionItem->hide();
+    m_rangeSelectionStarted = false;
+    m_selectionBeforeLasso.clear();
+    m_lassoedItems.clear();
 }
 
 void SkeletonGraphicsWidget::unselectAll()
 {
-    for (const auto& item : m_rangeSelectionSet) {
-        checkSkeletonItem(item, false);
-    }
-    if (!m_rangeSelectionSet.empty()) {
-        m_rangeSelectionSet.clear();
-        emit skeletonSelectionChanged();
-    }
+    clearRangeSelection();
 }
 
 void SkeletonGraphicsWidget::cut()
@@ -3192,7 +3237,10 @@ void SkeletonGraphicsWidget::removeAllContent()
     nodeItemMap.clear();
     scheduleFitContentInView();
     edgeItemMap.clear();
-    m_rangeSelectionSet.clear();
+    m_selection.clear();
+    m_selectionBeforeLasso.clear();
+    m_lassoedItems.clear();
+    m_replaceSelectionOnReleaseItem = nullptr;
     m_hoveredEdgeItem = nullptr;
     m_hoveredNodeItem = nullptr;
     m_addFromNodeItem = nullptr;
@@ -3217,19 +3265,18 @@ void SkeletonGraphicsWidget::removeAllContent()
 
 bool SkeletonGraphicsWidget::isSingleNodeSelected()
 {
-    if (m_rangeSelectionSet.size() != 1)
-        return false;
-    const auto& it = m_rangeSelectionSet.begin();
-    QGraphicsItem* item = *it;
-    return item->data(0) == "node";
+    return 1 == m_selection.size() && m_selection.hasNodes();
 }
 
 void SkeletonGraphicsWidget::hoverPart(dust3d::Uuid partId)
 {
     if (partId.isNull()) {
-        if (!m_rangeSelectionSet.empty()) {
-            const auto& it = m_rangeSelectionSet.begin();
-            partId = querySkeletonItemPartId(*it);
+        if (m_selection.hasNodes()) {
+            if (const Document::Node* node = m_document->findNode(*m_selection.nodeIds().begin()))
+                partId = node->partId;
+        } else if (m_selection.hasEdges()) {
+            if (const Document::Edge* edge = m_document->findEdge(*m_selection.edgeIds().begin()))
+                partId = edge->partId;
         }
     }
 
@@ -3245,57 +3292,9 @@ void SkeletonGraphicsWidget::hoverPart(dust3d::Uuid partId)
 
 void SkeletonGraphicsWidget::switchProfileOnRangeSelection()
 {
-    auto copiedSet = m_rangeSelectionSet;
-    for (const auto& item : copiedSet) {
-        if (item->data(0) == "node") {
-            SkeletonGraphicsNodeItem* nodeItem = (SkeletonGraphicsNodeItem*)item;
-            const auto& find = nodeItemMap.find(nodeItem->id());
-            if (find == nodeItemMap.end()) {
-                qDebug() << "Node item map key not found:" << nodeItem->id();
-                return;
-            }
-            checkSkeletonItem(nodeItem, false);
-            m_rangeSelectionSet.erase(nodeItem);
-            SkeletonGraphicsNodeItem* altNodeItem = nodeItem == find->second.first ? find->second.second : find->second.first;
-            if (checkSkeletonItem(altNodeItem, true))
-                m_rangeSelectionSet.insert(altNodeItem);
-        } else if (item->data(0) == "edge") {
-            SkeletonGraphicsEdgeItem* edgeItem = (SkeletonGraphicsEdgeItem*)item;
-            const auto& find = edgeItemMap.find(edgeItem->id());
-            if (find == edgeItemMap.end()) {
-                qDebug() << "Edge item map key not found:" << edgeItem->id();
-                return;
-            }
-            checkSkeletonItem(edgeItem, false);
-            m_rangeSelectionSet.erase(edgeItem);
-            SkeletonGraphicsEdgeItem* altEdgeItem = edgeItem == find->second.first ? find->second.second : find->second.first;
-            if (checkSkeletonItem(altEdgeItem, true))
-                m_rangeSelectionSet.insert(altEdgeItem);
-        }
-    }
-}
-
-void SkeletonGraphicsWidget::setItemHoveredOnAllProfiles(QGraphicsItem* item, bool hovered)
-{
-    if (item->data(0) == "node") {
-        SkeletonGraphicsNodeItem* nodeItem = (SkeletonGraphicsNodeItem*)item;
-        const auto& find = nodeItemMap.find(nodeItem->id());
-        if (find == nodeItemMap.end()) {
-            qDebug() << "Node item map key not found:" << nodeItem->id();
-            return;
-        }
-        find->second.first->setHovered(hovered);
-        find->second.second->setHovered(hovered);
-    } else if (item->data(0) == "edge") {
-        SkeletonGraphicsEdgeItem* edgeItem = (SkeletonGraphicsEdgeItem*)item;
-        const auto& find = edgeItemMap.find(edgeItem->id());
-        if (find == edgeItemMap.end()) {
-            qDebug() << "Edge item map key not found:" << edgeItem->id();
-            return;
-        }
-        find->second.first->setHovered(hovered);
-        find->second.second->setHovered(hovered);
-    }
+    if (m_rangeSelectionStarted)
+        return;
+    setActiveProfile(Document::Profile::Main == m_activeProfile ? Document::Profile::Side : Document::Profile::Main);
 }
 
 void SkeletonGraphicsWidget::ikMoveReady()

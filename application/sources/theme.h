@@ -29,6 +29,10 @@ public:
     static float checkedAlpha;
     static float edgeAlpha;
     static float fillAlpha;
+    static float hoveredFillAlpha;
+    static float selectedFillAlpha;
+    static float focusedFillAlpha;
+    static float hoveredBrightness;
     static int toolIconFontSize;
     static int toolIconSize;
     static int miniIconFontSize;

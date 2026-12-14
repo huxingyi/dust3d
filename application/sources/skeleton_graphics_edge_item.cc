@@ -5,8 +5,6 @@
 SkeletonGraphicsEdgeItem::SkeletonGraphicsEdgeItem()
     : m_firstItem(nullptr)
     , m_secondItem(nullptr)
-    , m_hovered(false)
-    , m_checked(false)
     , m_profile(Document::Profile::Unknown)
     , m_deactivated(false)
     , m_rotated(false)
@@ -71,7 +69,20 @@ void SkeletonGraphicsEdgeItem::updateAppearance()
     }
 
     QColor penColor = color;
-    penColor.setAlphaF((m_checked || m_hovered) ? Theme::checkedAlpha : Theme::normalAlpha);
+    switch (m_style) {
+    case SkeletonGraphicsItemStyle::Normal:
+        penColor.setAlphaF(Theme::normalAlpha);
+        break;
+    case SkeletonGraphicsItemStyle::Hovered:
+        penColor.setHsvF(color.hsvHueF(), color.hsvSaturationF(), color.valueF() * Theme::hoveredBrightness, Theme::checkedAlpha);
+        break;
+    case SkeletonGraphicsItemStyle::Selected:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        break;
+    case SkeletonGraphicsItemStyle::Focused:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        break;
+    }
     QPen pen(penColor);
     pen.setWidth(0);
     setPen(pen);
@@ -92,15 +103,11 @@ Document::Profile SkeletonGraphicsEdgeItem::profile()
     return m_profile;
 }
 
-void SkeletonGraphicsEdgeItem::setHovered(bool hovered)
+void SkeletonGraphicsEdgeItem::setStyle(SkeletonGraphicsItemStyle style)
 {
-    m_hovered = hovered;
-    updateAppearance();
-}
-
-void SkeletonGraphicsEdgeItem::setChecked(bool checked)
-{
-    m_checked = checked;
+    if (m_style == style)
+        return;
+    m_style = style;
     updateAppearance();
 }
 
@@ -119,14 +126,4 @@ void SkeletonGraphicsEdgeItem::reverse()
 bool SkeletonGraphicsEdgeItem::deactivated()
 {
     return m_deactivated;
-}
-
-bool SkeletonGraphicsEdgeItem::checked()
-{
-    return m_checked;
-}
-
-bool SkeletonGraphicsEdgeItem::hovered()
-{
-    return m_hovered;
 }

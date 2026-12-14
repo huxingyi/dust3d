@@ -2,9 +2,8 @@
 #define DUST3D_APPLICATION_SKELETON_GRAPHICS_EDGE_ITEM_H_
 
 #include "document.h"
+#include "skeleton_graphics_node_item.h"
 #include <QGraphicsPolygonItem>
-
-class SkeletonGraphicsNodeItem;
 
 class SkeletonGraphicsEdgeItem : public QGraphicsPolygonItem {
 public:
@@ -17,21 +16,17 @@ public:
     dust3d::Uuid id();
     void setId(dust3d::Uuid id);
     Document::Profile profile();
-    void setHovered(bool hovered);
-    void setChecked(bool checked);
+    void setStyle(SkeletonGraphicsItemStyle style);
     void setDeactivated(bool deactivated);
     void reverse();
     bool deactivated();
-    bool checked();
-    bool hovered();
 
 private:
     dust3d::Uuid m_uuid;
     SkeletonGraphicsNodeItem* m_firstItem;
     SkeletonGraphicsNodeItem* m_secondItem;
     QPolygonF m_selectionPolygon;
-    bool m_hovered = false;
-    bool m_checked = false;
+    SkeletonGraphicsItemStyle m_style = SkeletonGraphicsItemStyle::Normal;
     Document::Profile m_profile = Document::Profile::Unknown;
     bool m_deactivated = false;
     bool m_rotated = false;
