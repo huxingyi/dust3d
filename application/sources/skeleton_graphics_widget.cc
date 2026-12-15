@@ -377,7 +377,7 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
     }
 
     if (hasNodeSelection()) {
-        if (m_activeProfile == Document::Profile::Main) {
+        if (m_activeProfile == Document::Profile::Side) {
             QAction* rotateZAxisAction = new QAction(tr("Rotate 90D Around Z-Axis"), m_contextMenu.get());
             connect(rotateZAxisAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundZAxis90Degree);
             m_contextMenu->addAction(rotateZAxisAction);
@@ -385,7 +385,7 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
             QAction* rotateZAxisMinusAction = new QAction(tr("Rotate -90D Around Z-Axis"), m_contextMenu.get());
             connect(rotateZAxisMinusAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundZAxisMinus90Degree);
             m_contextMenu->addAction(rotateZAxisMinusAction);
-        } else if (m_activeProfile == Document::Profile::Side) {
+        } else if (m_activeProfile == Document::Profile::Main) {
             QAction* rotateXAxisAction = new QAction(tr("Rotate 90D Around X-Axis"), m_contextMenu.get());
             connect(rotateXAxisAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundXAxis90Degree);
             m_contextMenu->addAction(rotateXAxisAction);
