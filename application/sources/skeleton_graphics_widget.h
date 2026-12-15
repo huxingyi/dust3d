@@ -42,8 +42,8 @@ public:
     size_t size() const;
     bool hasNodes() const;
     bool hasEdges() const;
-    std::set<dust3d::Uuid> nodeIds() const;
-    std::set<dust3d::Uuid> edgeIds() const;
+    const std::set<dust3d::Uuid>& nodeIds() const;
+    const std::set<dust3d::Uuid>& edgeIds() const;
     bool operator==(const SkeletonSelection& other) const;
 
 private:

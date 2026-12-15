@@ -59,12 +59,12 @@ bool SkeletonSelection::hasEdges() const
     return !m_edgeIds.empty();
 }
 
-std::set<dust3d::Uuid> SkeletonSelection::nodeIds() const
+const std::set<dust3d::Uuid>& SkeletonSelection::nodeIds() const
 {
     return m_nodeIds;
 }
 
-std::set<dust3d::Uuid> SkeletonSelection::edgeIds() const
+const std::set<dust3d::Uuid>& SkeletonSelection::edgeIds() const
 {
     return m_edgeIds;
 }
@@ -376,10 +376,8 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
         m_contextMenu->addAction(rotateCounterclockwiseAction);
     }
 
-    {
-        bool hasMainProfileNodes = hasNodeSelection() && Document::Profile::Main == m_activeProfile;
-        bool hasSideProfileNodes = hasNodeSelection() && Document::Profile::Side == m_activeProfile;
-        if (hasSideProfileNodes && !hasMainProfileNodes) {
+    if (hasNodeSelection()) {
+        if (m_activeProfile == Document::Profile::Main) {
             QAction* rotateZAxisAction = new QAction(tr("Rotate 90D Around Z-Axis"), m_contextMenu.get());
             connect(rotateZAxisAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundZAxis90Degree);
             m_contextMenu->addAction(rotateZAxisAction);
@@ -387,7 +385,7 @@ void SkeletonGraphicsWidget::showContextMenu(const QPoint& pos)
             QAction* rotateZAxisMinusAction = new QAction(tr("Rotate -90D Around Z-Axis"), m_contextMenu.get());
             connect(rotateZAxisMinusAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundZAxisMinus90Degree);
             m_contextMenu->addAction(rotateZAxisMinusAction);
-        } else if (hasMainProfileNodes && !hasSideProfileNodes) {
+        } else if (m_activeProfile == Document::Profile::Side) {
             QAction* rotateXAxisAction = new QAction(tr("Rotate 90D Around X-Axis"), m_contextMenu.get());
             connect(rotateXAxisAction, &QAction::triggered, this, &SkeletonGraphicsWidget::rotateSelectedAroundXAxis90Degree);
             m_contextMenu->addAction(rotateXAxisAction);
@@ -501,15 +499,16 @@ std::set<dust3d::Uuid> SkeletonGraphicsWidget::getSelectedEdgeIds()
 
 bool SkeletonGraphicsWidget::hasTwoDisconnectedNodesSelection()
 {
-    const std::set<dust3d::Uuid> selectedNodeIds = m_selection.nodeIds();
-    std::vector<dust3d::Uuid> nodeIds(selectedNodeIds.begin(), selectedNodeIds.end());
+    const std::set<dust3d::Uuid>& nodeIds = m_selection.nodeIds();
     if (nodeIds.size() != 2)
         return false;
-    if (m_document->findEdgeByNodes(nodeIds[0], nodeIds[1]))
+    const dust3d::Uuid& firstNodeId = *nodeIds.begin();
+    const dust3d::Uuid& secondNodeId = *std::next(nodeIds.begin());
+    if (m_document->findEdgeByNodes(firstNodeId, secondNodeId))
         return false;
-    if (!m_document->isNodeConnectable(nodeIds[0]))
+    if (!m_document->isNodeConnectable(firstNodeId))
         return false;
-    if (!m_document->isNodeConnectable(nodeIds[1]))
+    if (!m_document->isNodeConnectable(secondNodeId))
         return false;
     return true;
 }
@@ -615,17 +614,18 @@ void SkeletonGraphicsWidget::reverseSelectedEdges()
 
 void SkeletonGraphicsWidget::connectSelected()
 {
-    const std::set<dust3d::Uuid> selectedNodeIds = m_selection.nodeIds();
-    std::vector<dust3d::Uuid> nodeIds(selectedNodeIds.begin(), selectedNodeIds.end());
+    const std::set<dust3d::Uuid>& nodeIds = m_selection.nodeIds();
     if (nodeIds.size() != 2)
         return;
-    if (m_document->findEdgeByNodes(nodeIds[0], nodeIds[1]))
+    const dust3d::Uuid firstNodeId = *nodeIds.begin();
+    const dust3d::Uuid secondNodeId = *std::next(nodeIds.begin());
+    if (m_document->findEdgeByNodes(firstNodeId, secondNodeId))
         return;
-    if (!m_document->isNodeConnectable(nodeIds[0]))
+    if (!m_document->isNodeConnectable(firstNodeId))
         return;
-    if (!m_document->isNodeConnectable(nodeIds[1]))
+    if (!m_document->isNodeConnectable(secondNodeId))
         return;
-    emit addEdge(nodeIds[0], nodeIds[1]);
+    emit addEdge(firstNodeId, secondNodeId);
     emit groupOperationAdded();
 }
 
@@ -2763,7 +2763,8 @@ void SkeletonGraphicsWidget::setNodeSelectionEnabled(bool enabled)
     if (!m_nodeSelectionEnabled) {
         // Deselect any currently selected nodes
         if (m_selection.hasNodes()) {
-            for (const auto& nodeId : m_selection.nodeIds()) {
+            const std::set<dust3d::Uuid> nodeIds = m_selection.nodeIds();
+            for (const auto& nodeId : nodeIds) {
                 m_selection.remove(nodeId);
             }
             emit skeletonSelectionChanged();
