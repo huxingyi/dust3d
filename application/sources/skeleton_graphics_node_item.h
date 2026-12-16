@@ -4,6 +4,15 @@
 #include "document.h"
 #include <QGraphicsEllipseItem>
 
+enum class SkeletonGraphicsItemStyle {
+    Unselected,
+    UnselectedHovered,
+    Selected,
+    SelectedHovered,
+    Focused,
+    FocusedHovered
+};
+
 class SkeletonGraphicsNodeItem : public QGraphicsEllipseItem {
 public:
     SkeletonGraphicsNodeItem(Document::Profile profile = Document::Profile::Unknown);
@@ -17,18 +26,14 @@ public:
     Document::Profile profile();
     dust3d::Uuid id();
     void setId(dust3d::Uuid id);
-    void setHovered(bool hovered);
-    void setChecked(bool checked);
+    void setStyle(SkeletonGraphicsItemStyle style);
     void setDeactivated(bool deactivated);
     bool deactivated();
-    bool checked();
-    bool hovered();
 
 private:
     dust3d::Uuid m_uuid;
     Document::Profile m_profile = Document::Profile::Unknown;
-    bool m_hovered = false;
-    bool m_checked = false;
+    SkeletonGraphicsItemStyle m_style = SkeletonGraphicsItemStyle::Unselected;
     QColor m_markColor;
     bool m_deactivated = false;
     bool m_rotated = false;
