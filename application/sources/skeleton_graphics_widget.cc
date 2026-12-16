@@ -2571,11 +2571,12 @@ void SkeletonGraphicsWidget::nodeRemoved(dust3d::Uuid nodeId)
         qDebug() << "Node removed but node id not exist:" << nodeId;
         return;
     }
-    removeItem(nodeItemIt->second.first);
-    removeItem(nodeItemIt->second.second);
-    delete nodeItemIt->second.first;
-    delete nodeItemIt->second.second;
+    const auto nodeItems = nodeItemIt->second;
     nodeItemMap.erase(nodeItemIt);
+    removeItem(nodeItems.first);
+    removeItem(nodeItems.second);
+    delete nodeItems.first;
+    delete nodeItems.second;
 }
 
 void SkeletonGraphicsWidget::edgeRemoved(dust3d::Uuid edgeId)
@@ -2585,11 +2586,12 @@ void SkeletonGraphicsWidget::edgeRemoved(dust3d::Uuid edgeId)
         qDebug() << "Edge removed but edge id not exist:" << edgeId;
         return;
     }
-    removeItem(edgeItemIt->second.first);
-    removeItem(edgeItemIt->second.second);
-    delete edgeItemIt->second.first;
-    delete edgeItemIt->second.second;
+    const auto edgeItems = edgeItemIt->second;
     edgeItemMap.erase(edgeItemIt);
+    removeItem(edgeItems.first);
+    removeItem(edgeItems.second);
+    delete edgeItems.first;
+    delete edgeItems.second;
 }
 
 void SkeletonGraphicsWidget::nodeRadiusChanged(dust3d::Uuid nodeId)

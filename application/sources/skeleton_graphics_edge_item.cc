@@ -36,6 +36,12 @@ SkeletonGraphicsNodeItem* SkeletonGraphicsEdgeItem::secondItem()
 
 void SkeletonGraphicsEdgeItem::updateAppearance()
 {
+    updateShape();
+    updateStyle();
+}
+
+void SkeletonGraphicsEdgeItem::updateShape()
+{
     if (nullptr == m_firstItem || nullptr == m_secondItem)
         return;
 
@@ -52,11 +58,14 @@ void SkeletonGraphicsEdgeItem::updateAppearance()
     //polygon << line.p1() + offset1 << line.p1() + offset2 << line.p2() + offset2 << line.p2() + offset1;
     polygon << line.p1() + offset1 << line.p1() + offset2 << line.p2();
     setPolygon(polygon);
+}
 
+void SkeletonGraphicsEdgeItem::updateStyle()
+{
     QColor color = Qt::gray;
 
     if (!m_deactivated) {
-        switch (m_firstItem->profile()) {
+        switch (m_profile) {
         case Document::Profile::Unknown:
             break;
         case Document::Profile::Main:
@@ -131,19 +140,19 @@ void SkeletonGraphicsEdgeItem::setStyle(SkeletonGraphicsItemStyle style)
     if (m_style == style)
         return;
     m_style = style;
-    updateAppearance();
+    updateStyle();
 }
 
 void SkeletonGraphicsEdgeItem::setDeactivated(bool deactivated)
 {
     m_deactivated = deactivated;
-    updateAppearance();
+    updateStyle();
 }
 
 void SkeletonGraphicsEdgeItem::reverse()
 {
     std::swap(m_firstItem, m_secondItem);
-    updateAppearance();
+    updateShape();
 }
 
 bool SkeletonGraphicsEdgeItem::deactivated()

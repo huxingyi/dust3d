@@ -13,6 +13,8 @@ public:
     SkeletonGraphicsNodeItem* firstItem();
     SkeletonGraphicsNodeItem* secondItem();
     void updateAppearance();
+    void updateShape();
+    void updateStyle();
     dust3d::Uuid id();
     void setId(dust3d::Uuid id);
     Document::Profile profile();
