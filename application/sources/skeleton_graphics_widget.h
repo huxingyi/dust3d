@@ -4,6 +4,7 @@
 #include "background_task_group.h"
 #include "document.h"
 #include "model_widget.h"
+#include "skeleton_graphics_node_item.h"
 #include "skeleton_ik_mover.h"
 #include "theme.h"
 #include "turnaround_loader.h"
@@ -25,6 +26,30 @@ class SkeletonGraphicsEdgeItem;
 class SkeletonGraphicsNodeItem;
 class SkeletonGraphicsOriginItem;
 class SkeletonGraphicsSelectionItem;
+
+class SkeletonSelection {
+public:
+    enum class Kind {
+        Node,
+        Edge
+    };
+
+    bool add(Kind kind, const dust3d::Uuid& id);
+    bool remove(const dust3d::Uuid& id);
+    bool contains(const dust3d::Uuid& id) const;
+    void clear();
+    bool empty() const;
+    size_t size() const;
+    bool hasNodes() const;
+    bool hasEdges() const;
+    const std::set<dust3d::Uuid>& nodeIds() const;
+    const std::set<dust3d::Uuid>& edgeIds() const;
+    bool operator==(const SkeletonSelection& other) const;
+
+private:
+    std::set<dust3d::Uuid> m_nodeIds;
+    std::set<dust3d::Uuid> m_edgeIds;
+};
 
 class SkeletonGraphicsWidget : public QGraphicsView {
     Q_OBJECT
@@ -103,14 +128,22 @@ protected:
 public:
     bool keyPress(QKeyEvent* event);
     bool keyRelease(QKeyEvent* event);
-    bool checkSkeletonItem(QGraphicsItem* item, bool checked);
+    SkeletonGraphicsNodeItem* findNodeItem(const dust3d::Uuid& nodeId, Document::Profile profile);
+    SkeletonGraphicsEdgeItem* findEdgeItem(const dust3d::Uuid& edgeId, Document::Profile profile);
+    bool isSelectableItem(QGraphicsItem* item);
+    void setActiveProfile(Document::Profile profile);
+    static dust3d::Uuid readSkeletonItemId(QGraphicsItem* item);
+    static SkeletonSelection::Kind readSkeletonItemKind(QGraphicsItem* item);
+    bool isItemSelected(QGraphicsItem* item);
+    bool isSkeletonItemHovered(const dust3d::Uuid& id) const;
+    SkeletonGraphicsItemStyle readSkeletonItemStyle(const dust3d::Uuid& id, Document::Profile profile) const;
+    void refreshItemStyles();
     dust3d::Uuid querySkeletonItemPartId(QGraphicsItem* item);
     static Document::Profile readSkeletonItemProfile(QGraphicsItem* item);
     void getOtherProfileNodeItems(const std::set<SkeletonGraphicsNodeItem*>& nodeItemSet,
         std::set<SkeletonGraphicsNodeItem*>* otherProfileNodeItemSet);
     void readMergedSkeletonNodeSetFromRangeSelection(std::set<SkeletonGraphicsNodeItem*>* nodeItemSet);
     void readSkeletonNodeAndEdgeIdSetFromRangeSelection(std::set<dust3d::Uuid>* nodeIdSet, std::set<dust3d::Uuid>* edgeIdSet = nullptr);
-    bool readSkeletonNodeAndAnyEdgeOfNodeFromRangeSelection(SkeletonGraphicsNodeItem** nodeItem, SkeletonGraphicsEdgeItem** edgeItem);
     bool hasSelection();
     bool hasItems();
     bool hasMultipleSelection();
@@ -260,8 +293,11 @@ private:
     bool isSingleNodeSelected();
     void addItemToRangeSelection(QGraphicsItem* item);
     void removeItemFromRangeSelection(QGraphicsItem* item);
+    void toggleItemSelection(QGraphicsItem* item);
+    void togglePartSelection(QGraphicsItem* clickedItem);
+    void startLasso(bool controlPressed);
+    void endLasso();
     void hoverPart(dust3d::Uuid partId);
-    void setItemHoveredOnAllProfiles(QGraphicsItem* item, bool hovered);
     void alignSelectedToGlobal(bool alignToVerticalCenter, bool alignToHorizontalCenter);
     void alignSelectedToLocal(bool alignToVerticalCenter, bool alignToHorizontalCenter);
     void rotateItems(const std::set<SkeletonGraphicsNodeItem*>& nodeItems, int degree, QVector2D center);
@@ -280,7 +316,7 @@ private:
     SkeletonGraphicsNodeItem* m_addFromNodeItem = nullptr;
     SkeletonGraphicsNodeItem* m_hoveredNodeItem = nullptr;
     SkeletonGraphicsEdgeItem* m_hoveredEdgeItem = nullptr;
-    std::vector<SkeletonGraphicsEdgeItem*> m_highlightedEdgeItems;
+    std::set<dust3d::Uuid> m_highlightedEdgeIds;
     float m_lastAddedX = false;
     float m_lastAddedY = false;
     float m_lastAddedZ = false;
@@ -311,7 +347,18 @@ private:
     void fitContentInView();
     QVector3D m_ikMoveTarget;
     dust3d::Uuid m_ikMoveEndEffectorId;
-    std::set<QGraphicsItem*> m_rangeSelectionSet;
+    SkeletonSelection m_selection;
+    Document::Profile m_activeProfile = Document::Profile::Main;
+    enum class LassoMode {
+        Undecided,
+        Add,
+        Remove
+    };
+    LassoMode m_lassoMode = LassoMode::Undecided;
+    SkeletonSelection m_selectionBeforeLasso;
+    QGraphicsItem* m_replaceSelectionOnReleaseItem = nullptr;
+    dust3d::Uuid m_ctrlToggledId;
+    bool m_ctrlToggledIdWasSelected = false;
     QPoint m_lastGlobalPos;
     QPointF m_lastScenePos;
     QPointF m_rangeSelectionStartPos;

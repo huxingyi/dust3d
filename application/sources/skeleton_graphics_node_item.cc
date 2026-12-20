@@ -3,8 +3,6 @@
 
 SkeletonGraphicsNodeItem::SkeletonGraphicsNodeItem(Document::Profile profile)
     : m_profile(profile)
-    , m_hovered(false)
-    , m_checked(false)
     , m_markColor(Qt::transparent)
     , m_deactivated(false)
     , m_rotated(false)
@@ -36,27 +34,60 @@ void SkeletonGraphicsNodeItem::updateAppearance()
     }
 
     QColor penColor = color;
-    penColor.setAlphaF((m_checked || m_hovered) ? Theme::checkedAlpha : Theme::normalAlpha);
+    float penWidth = 1;
+    QColor fillColor = color;
+    float markAlpha = 0;
+    switch (m_style) {
+    case SkeletonGraphicsItemStyle::Unselected:
+        penColor.setAlphaF(Theme::normalAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(0);
+        markAlpha = Theme::fillAlpha * 1.5;
+        break;
+    case SkeletonGraphicsItemStyle::UnselectedHovered:
+        penColor.setAlphaF(Theme::hoveredBorderAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::hoveredFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    case SkeletonGraphicsItemStyle::Selected:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::selectedFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    case SkeletonGraphicsItemStyle::SelectedHovered:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = 1;
+        fillColor.setAlphaF(Theme::selectedHoveredFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    case SkeletonGraphicsItemStyle::Focused:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = Theme::focusedBorderWidth;
+        fillColor.setAlphaF(Theme::focusedFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    case SkeletonGraphicsItemStyle::FocusedHovered:
+        penColor.setAlphaF(Theme::checkedAlpha);
+        penWidth = Theme::focusedBorderWidth;
+        fillColor.setAlphaF(Theme::focusedHoveredFillAlpha);
+        markAlpha = Theme::fillAlpha * 4;
+        break;
+    }
+
     QPen pen(penColor);
-    pen.setWidth(0);
+    pen.setCosmetic(true);
+    pen.setWidthF(penWidth);
     setPen(pen);
 
-    QColor brushColor;
-    Qt::BrushStyle style;
     if (m_markColor == Qt::transparent) {
-        brushColor = color;
-        brushColor.setAlphaF((m_checked || m_hovered) ? Theme::fillAlpha : 0);
-        style = Qt::SolidPattern;
+        setBrush(QBrush(fillColor, Qt::SolidPattern));
     } else {
-        brushColor = m_markColor;
-        brushColor.setAlphaF((m_checked || m_hovered) ? Theme::fillAlpha * 4 : Theme::fillAlpha * 1.5);
-        style = Qt::Dense4Pattern;
+        QColor markColor = m_markColor;
+        markColor.setAlphaF(markAlpha);
+        setBrush(QBrush(markColor, Qt::Dense4Pattern));
     }
-    if (m_checked)
-        brushColor.setAlphaF(brushColor.alphaF() * 1.2);
-    QBrush brush(brushColor);
-    brush.setStyle(style);
-    setBrush(brush);
 }
 
 void SkeletonGraphicsNodeItem::setOrigin(QPointF point)
@@ -110,15 +141,11 @@ void SkeletonGraphicsNodeItem::setId(dust3d::Uuid id)
     m_uuid = id;
 }
 
-void SkeletonGraphicsNodeItem::setHovered(bool hovered)
+void SkeletonGraphicsNodeItem::setStyle(SkeletonGraphicsItemStyle style)
 {
-    m_hovered = hovered;
-    updateAppearance();
-}
-
-void SkeletonGraphicsNodeItem::setChecked(bool checked)
-{
-    m_checked = checked;
+    if (m_style == style)
+        return;
+    m_style = style;
     updateAppearance();
 }
 
@@ -131,14 +158,4 @@ void SkeletonGraphicsNodeItem::setDeactivated(bool deactivated)
 bool SkeletonGraphicsNodeItem::deactivated()
 {
     return m_deactivated;
-}
-
-bool SkeletonGraphicsNodeItem::checked()
-{
-    return m_checked;
-}
-
-bool SkeletonGraphicsNodeItem::hovered()
-{
-    return m_hovered;
 }
