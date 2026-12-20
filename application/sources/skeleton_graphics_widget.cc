@@ -2876,7 +2876,6 @@ void SkeletonGraphicsWidget::readSkeletonNodeAndEdgeIdSetFromRangeSelection(std:
         *edgeIdSet = m_selection.edgeIds();
 }
 
-
 void SkeletonGraphicsWidget::selectPartAllById(dust3d::Uuid partId)
 {
     unselectAll();
