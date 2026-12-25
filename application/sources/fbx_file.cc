@@ -2821,7 +2821,7 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
     FBXNode material("Material");
     int64_t materialId = m_next64Id++;
     material.addProperty(materialId);
-    material.addProperty(std::vector<uint8_t>({ 'M', 'a', 't', 'e', 'r', 'i', 'a', 'l', 0, 1, 'S', 't', 'i', 'n', 'g', 'r', 'a', 'y', 'P', 'B', 'S' }), 'S');
+    material.addProperty(makeFbxTypedName("StingrayPBS", "Material"), 'S');
     material.addProperty("");
     material.addPropertyNode("Version", (int32_t)102);
     material.addPropertyNode("ShadingModel", "Phong");
@@ -3054,6 +3054,7 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
             p.addProperty("Maya|metallic");
             p.addProperty("float");
             p.addProperty("");
+            p.addProperty("");
             p.addProperty((float)0.0);
             properties.addChild(p);
         }
@@ -3081,6 +3082,7 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
             FBXNode p("P");
             p.addProperty("Maya|roughness");
             p.addProperty("float");
+            p.addProperty("");
             p.addProperty("");
             p.addProperty((float)1.0);
             properties.addChild(p);
@@ -3301,7 +3303,7 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
     FBXNode implementation("Implementation");
     int64_t implementationId = m_next64Id++;
     implementation.addProperty(implementationId);
-    implementation.addProperty(std::vector<uint8_t>({ 'I', 'm', 'p', 'l', 'e', 'm', 'e', 'n', 't', 'a', 't', 'i', 'o', 'n', 0, 1, 'S', 't', 'i', 'n', 'g', 'r', 'a', 'y', 'P', 'B', 'S', '_', 'I', 'm', 'p', 'l', 'e', 'm', 'e', 'n', 't', 'a', 't', 'i', 'o', 'n' }), 'S');
+    implementation.addProperty(makeFbxTypedName("StingrayPBS_Implementation", "Implementation"), 'S');
     implementation.addProperty("");
     implementation.addPropertyNode("Version", (int32_t)100);
     {
@@ -3364,7 +3366,7 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
     FBXNode bindingTable("BindingTable");
     int64_t bindingTableId = m_next64Id++;
     bindingTable.addProperty(bindingTableId);
-    bindingTable.addProperty(std::vector<uint8_t>({ 'B', 'i', 'n', 'd', 'i', 'n', 'g', 'T', 'a', 'b', 'l', 'e', 0, 1, 'S', 't', 'i', 'n', 'g', 'r', 'a', 'y', 'P', 'B', 'S', '_', 'B', 'i', 'n', 'd', 'i', 'n', 'g', 'T', 'a', 'b', 'l', 'e' }), 'S');
+    bindingTable.addProperty(makeFbxTypedName("StingrayPBS_BindingTable", "BindingTable"), 'S');
     bindingTable.addProperty("");
     bindingTable.addPropertyNode("Version", (int32_t)100);
     {
@@ -3678,36 +3680,36 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
     };
     if (nullptr != textureImage) {
         addTexture(textureImage,
-            std::vector<uint8_t>({ 'V', 'i', 'd', 'e', 'o', 0, 1, 'B', 'a', 's', 'e', 'C', 'o', 'l', 'o', 'r' }),
-            std::vector<uint8_t>({ 'T', 'e', 'x', 't', 'u', 'r', 'e', 0, 1, 'B', 'a', 's', 'e', 'C', 'o', 'l', 'o', 'r' }),
+            makeFbxTypedName("BaseColor", "Video"),
+            makeFbxTypedName("BaseColor", "Texture"),
             m_baseName + "_color.png",
             { "Maya|TEX_color_map", "DiffuseColor" });
     }
     if (nullptr != normalImage) {
         addTexture(normalImage,
-            std::vector<uint8_t>({ 'V', 'i', 'd', 'e', 'o', 0, 1, 'N', 'o', 'r', 'm', 'a', 'l' }),
-            std::vector<uint8_t>({ 'T', 'e', 'x', 't', 'u', 'r', 'e', 0, 1, 'N', 'o', 'r', 'm', 'a', 'l' }),
+            makeFbxTypedName("Normal", "Video"),
+            makeFbxTypedName("Normal", "Texture"),
             m_baseName + "_normal.png",
             { "Maya|TEX_normal_map", "NormalMap", "Bump" });
     }
     if (nullptr != metalnessImage) {
         addTexture(metalnessImage,
-            std::vector<uint8_t>({ 'V', 'i', 'd', 'e', 'o', 0, 1, 'M', 'e', 't', 'a', 'l', 'l', 'i', 'c' }),
-            std::vector<uint8_t>({ 'T', 'e', 'x', 't', 'u', 'r', 'e', 0, 1, 'M', 'e', 't', 'a', 'l', 'l', 'i', 'c' }),
+            makeFbxTypedName("Metallic", "Video"),
+            makeFbxTypedName("Metallic", "Texture"),
             m_baseName + "_metallic.png",
             { "Maya|TEX_metallic_map" });
     }
     if (nullptr != roughnessImage) {
         addTexture(roughnessImage,
-            std::vector<uint8_t>({ 'V', 'i', 'd', 'e', 'o', 0, 1, 'R', 'o', 'u', 'g', 'h', 'n', 'e', 's', 's' }),
-            std::vector<uint8_t>({ 'T', 'e', 'x', 't', 'u', 'r', 'e', 0, 1, 'R', 'o', 'u', 'g', 'h', 'n', 'e', 's', 's' }),
+            makeFbxTypedName("Roughness", "Video"),
+            makeFbxTypedName("Roughness", "Texture"),
             m_baseName + "_roughness.png",
             { "Maya|TEX_roughness_map" });
     }
     if (nullptr != ambientOcclusionImage) {
         addTexture(ambientOcclusionImage,
-            std::vector<uint8_t>({ 'V', 'i', 'd', 'e', 'o', 0, 1, 'A', 'o' }),
-            std::vector<uint8_t>({ 'T', 'e', 'x', 't', 'u', 'r', 'e', 0, 1, 'A', 'o' }),
+            makeFbxTypedName("Ao", "Video"),
+            makeFbxTypedName("Ao", "Texture"),
             m_baseName + "_ao.png",
             { "Maya|TEX_ao_map" });
     }
@@ -4244,7 +4246,9 @@ FbxFileWriter::FbxFileWriter(dust3d::Object& object,
             }
         }
     }
-    for (size_t i = 0; i < limbNodeIds.size(); ++i) {
+    // Link each bone to its cluster. The first entries are the armature and the skin,
+    // which must not be linked: only clusters may be connected to a skin.
+    for (size_t i = 1; i < limbNodeIds.size(); ++i) {
         FBXNode p("C");
         p.addProperty("OO");
         p.addProperty(limbNodeIds[i]);
