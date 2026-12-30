@@ -177,6 +177,13 @@ public:
         void moveChildToTop(dust3d::Uuid childId);
         void moveChildToBottom(dust3d::Uuid childId);
         void updatePreviewMesh(std::unique_ptr<ModelMesh> mesh);
+        void appendPartIds(const Document& document, std::vector<dust3d::Uuid>* partIds) const;
+        bool isSomePartVisible(const Document& document) const;
+        bool isSomePartHidden(const Document& document) const;
+        bool isSomePartLocked(const Document& document) const;
+        bool isSomePartUnlocked(const Document& document) const;
+        bool isSomePartDisabled(const Document& document) const;
+        bool isSomePartEnabled(const Document& document) const;
         ModelMesh* takePreviewMesh() const;
         dust3d::Uuid id;
         QString name;

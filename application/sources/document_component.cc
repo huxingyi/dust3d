@@ -150,3 +150,98 @@ ModelMesh* Document::Component::takePreviewMesh() const
         return nullptr;
     return new ModelMesh(*m_previewMesh);
 }
+
+void Document::Component::appendPartIds(const Document& document, std::vector<dust3d::Uuid>* partIds) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            child->appendPartIds(document, partIds);
+        }
+    } else {
+        partIds->push_back(linkToPartId);
+    }
+}
+
+bool Document::Component::isSomePartVisible(const Document& document) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            if (child->isSomePartVisible(document))
+                return true;
+        }
+        return false;
+    } else {
+        const auto* part = document.findPart(linkToPartId);
+        return part->visible;
+    }
+}
+
+bool Document::Component::isSomePartHidden(const Document& document) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            if (child->isSomePartHidden(document))
+                return true;
+        }
+        return false;
+    } else {
+        const auto* part = document.findPart(linkToPartId);
+        return not part->visible;
+    }
+}
+
+bool Document::Component::isSomePartLocked(const Document& document) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            if (child->isSomePartLocked(document))
+                return true;
+        }
+        return false;
+    } else {
+        const auto* part = document.findPart(linkToPartId);
+        return part->locked;
+    }
+}
+
+bool Document::Component::isSomePartUnlocked(const Document& document) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            if (child->isSomePartUnlocked(document))
+                return true;
+        }
+        return false;
+    } else {
+        const auto* part = document.findPart(linkToPartId);
+        return not part->locked;
+    }
+}
+
+bool Document::Component::isSomePartDisabled(const Document& document) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            if (child->isSomePartDisabled(document))
+                return true;
+        }
+        return false;
+    } else {
+        const auto* part = document.findPart(linkToPartId);
+        return part->disabled;
+    }
+}
+
+bool Document::Component::isSomePartEnabled(const Document& document) const {
+    if (linkToPartId.isNull()) {
+        for (const auto& childId : childrenIds) {
+            const auto* child = document.findComponent(childId);
+            if (child->isSomePartEnabled(document))
+                return true;
+        }
+        return false;
+    } else {
+        const auto* part = document.findPart(linkToPartId);
+        return not part->disabled;
+    }
+}
