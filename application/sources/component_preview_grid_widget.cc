@@ -166,9 +166,7 @@ std::vector<dust3d::Uuid> ComponentPreviewGridWidget::getSelectedPartIds() const
     auto selectedComponents = getSelectedComponents();
     std::vector<dust3d::Uuid> partIds;
     for (const auto& component : selectedComponents) {
-        if (component->linkToPartId.isNull())
-            continue;
-        partIds.push_back(component->linkToPartId);
+        component->appendPartIds(*this->m_document, &partIds);
     }
     return partIds;
 }

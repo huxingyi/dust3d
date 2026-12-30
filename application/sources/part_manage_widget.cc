@@ -243,25 +243,18 @@ void PartManageWidget::updateToolButtons()
     for (const auto& component : selectedComponents) {
         enablePropertyButton = true;
         enableSelectButton = true;
-        if (component->linkToPartId.isNull()) {
-            continue;
-        }
-        const auto& part = m_document->findPart(component->linkToPartId);
-        if (part->visible) {
+        if (component->isSomePartVisible(*this->m_document))
             enableHideButton = true;
-        } else {
+        if (component->isSomePartHidden(*this->m_document))
             enableShowButton = true;
-        }
-        if (part->locked) {
+        if (component->isSomePartLocked(*this->m_document))
             enableUnlockButton = true;
-        } else {
+        if (component->isSomePartUnlocked(*this->m_document))
             enableLockButton = true;
-        }
-        if (part->disabled) {
+        if (component->isSomePartDisabled(*this->m_document))
             enableLinkButton = true;
-        } else {
+        if (component->isSomePartEnabled(*this->m_document))
             enableUnlinkButton = true;
-        }
     }
     m_selectButton->setEnabled(enableSelectButton);
     m_hideButton->setEnabled(enableHideButton);
